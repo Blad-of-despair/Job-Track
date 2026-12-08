@@ -15,16 +15,19 @@ The frontend runs on Vite at `http://localhost:5173` and proxies `/api` requests
 ## Requirements
 
 - Node.js and npm
-- MongoDB, local or hosted
+- MongoDB, local or hosted (for job applications)
+- Neon PostgreSQL database (for user accounts and authentication)
 
 ## Run locally
 
 ### 1. Configure the API
 
-Create `server/.env` with the MongoDB URI variable used by the server:
+Create `server/.env` with your MongoDB URI, Neon PostgreSQL connection string, and JWT secret:
 
 ```dotenv
 MONGO_URI=mongodb://127.0.0.1:27017/jobtrack
+DATABASE_URL=postgresql://<user>:<password>@<host>/<db>?sslmode=require
+JWT_SECRET=your-secret-key
 ```
 
 `server/config/db.js` reads `MONGO_URI`. The server currently sets its port to `3000` in `server/index.js`.
@@ -64,7 +67,18 @@ npm run lint     # Run ESLint
 
 ## API
 
-Base URL: `http://localhost:3000/api/applications`
+### Authentication (`/api/auth`)
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/api/auth/signup` | Register a new user and set an `httpOnly` JWT cookie |
+| `POST` | `/api/auth/signin` | Sign in an existing user and set an `httpOnly` JWT cookie |
+| `POST` | `/api/auth/signout` | Clear the authentication cookie |
+| `GET` | `/api/auth/me` | Return the currently authenticated user |
+
+### Applications (`/api/applications`)
+
+Base URL: `http://localhost:3000/api/applications` (requires authentication)
 
 | Method | Path | Description |
 |---|---|---|
@@ -95,7 +109,7 @@ GET /api/applications?status=Interviewed&page=1&limit=10&sort=-dateApplied
 
 ## Data and security notes
 
-This project is a personal tracker and the current API does not implement authentication or authorization. Anyone who can reach the API can list, create, update, and delete application records. Do not expose it to an untrusted network or deploy it publicly without adding an appropriate access-control layer and deployment protections.
+Authentication is handled via `httpOnly` JWT cookies backed by Neon PostgreSQL (`users` table), and all `/api/applications` routes are scoped to the authenticated user. Keep `server/.env` (including `DATABASE_URL` and `JWT_SECRET`) out of version control.
 
 ## Backend test command
 

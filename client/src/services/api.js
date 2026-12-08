@@ -1,17 +1,51 @@
-const BASE_URL = '/api/applications';
+const APPLICATIONS_BASE_URL = '/api/applications';
+const AUTH_BASE_URL = '/api/auth';
 
 async function request(url, options = {}) {
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(options.headers || {}),
+    },
   });
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.message || `Request failed (${res.status})`);
+    const error = new Error(body.message || `Request failed (${res.status})`);
+    error.status = res.status;
+    error.code = body.error;
+    error.issues = body.issues;
+    throw error;
   }
 
   return res.json();
+}
+
+export function getCurrentUser() {
+  return request(`${AUTH_BASE_URL}/me`);
+}
+
+export function signinUser(credentials) {
+  return request(`${AUTH_BASE_URL}/signin`, {
+    method: 'POST',
+    body: JSON.stringify(credentials),
+  });
+}
+
+export function signupUser(details) {
+  return request(`${AUTH_BASE_URL}/signup`, {
+    method: 'POST',
+    body: JSON.stringify(details),
+  });
+}
+
+export function signoutUser() {
+  return request(`${AUTH_BASE_URL}/signout`, {
+    method: 'POST',
+  });
 }
 
 export function getApplications(params = {}) {
@@ -24,29 +58,29 @@ export function getApplications(params = {}) {
   });
 
   const qs = query.toString();
-  return request(`${BASE_URL}${qs ? `?${qs}` : ''}`);
+  return request(`${APPLICATIONS_BASE_URL}${qs ? `?${qs}` : ''}`);
 }
 
 export function getApplicationById(id) {
-  return request(`${BASE_URL}/${id}`);
+  return request(`${APPLICATIONS_BASE_URL}/${id}`);
 }
 
 export function createApplication(data) {
-  return request(BASE_URL, {
+  return request(APPLICATIONS_BASE_URL, {
     method: 'POST',
     body: JSON.stringify(data),
   });
 }
 
 export function updateApplication(id, data) {
-  return request(`${BASE_URL}/${id}`, {
+  return request(`${APPLICATIONS_BASE_URL}/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
 }
 
 export function deleteApplication(id) {
-  return request(`${BASE_URL}/${id}`, {
+  return request(`${APPLICATIONS_BASE_URL}/${id}`, {
     method: 'DELETE',
   });
 }

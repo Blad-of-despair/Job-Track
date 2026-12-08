@@ -35,11 +35,55 @@
 .header__title { font-family: var(--font-display); font-size: 1.36rem; line-height: 1.12; letter-spacing: -.025em; }
 .header__tagline { margin-top: 3px; color: var(--color-text-muted); font-size: .69rem; }
 
-.header__actions { display: flex; align-items: center; gap: 22px; }
-.header__workspace { display: inline-flex; align-items: center; gap: 8px; color: var(--color-text-secondary); font-size: .78rem; font-weight: 600; }
-.workspace-dot { width: 8px; height: 8px; border-radius: 50%; background: #5b9a7c; box-shadow: 0 0 0 3px rgba(91, 154, 124, .12); }
+.header__actions { display: flex; align-items: center; gap: 16px; min-width: 0; }
 
-.header__add-btn { min-height: 44px; }
+.header__account {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 16px;
+  border-right: 1px solid var(--color-border);
+  min-width: 0;
+}
+
+.header__user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 220px;
+}
+
+.header__user-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-size: .83rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.header__user-email {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font-size: .74rem;
+  line-height: 1.25;
+}
+
+.header__signout-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: .82rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.header__add-btn { min-height: 44px; white-space: nowrap; flex-shrink: 0; }
 .header__shortcut {
   display: inline-grid;
   place-items: center;
@@ -54,18 +98,26 @@
   font-weight: 600;
 }
 
-.header__back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--color-primary); font-size: .85rem; font-weight: 700; }
+.header__back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--color-primary); font-size: .85rem; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
 .header__back:hover { color: var(--color-primary-hover); }
 
 @media (max-width: 1000px) {
   .header__inner { width: min(100% - 48px, 1184px); }
+  .header__user { max-width: 160px; }
 }
 
 @media (max-width: 700px) {
-  .header__inner { width: calc(100% - 34px); min-height: 66px; }
-  .brand-mark { width: 35px; height: 35px; }
-  .header__title { font-size: 1.22rem; }
-  .header__tagline, .header__workspace, .header__shortcut { display: none; }
-  .header__actions { gap: 0; }
-  .header__add-btn { min-height: 42px; padding: 0 13px; font-size: .8rem; }
+  .header__inner { width: calc(100% - 28px); min-height: 64px; gap: 10px; }
+  .header__brand { gap: 9px; flex-shrink: 0; }
+  .brand-mark { width: 32px; height: 32px; }
+  .header__title { font-size: 1.15rem; }
+  .header__tagline, .header__shortcut, .header__user { display: none; }
+  .header__actions { gap: 8px; flex-shrink: 0; }
+  .header__account { padding-right: 0; border-right: 0; gap: 0; }
+  .header__signout-btn { min-height: 40px; padding: 0 11px; font-size: .79rem; }
+  .header__add-btn { min-height: 40px; padding: 0 12px; gap: 6px; font-size: .79rem; }
+}
+
+@media (max-width: 520px) {
+  .header__add-label-full { display: none; }
 }

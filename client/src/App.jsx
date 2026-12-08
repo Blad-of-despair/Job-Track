@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ApplicationProvider, useApplications } from './contexts/ApplicationContext';
 import Header from './components/Layout/Header';
 import ApplicationList from './components/ApplicationList/ApplicationList';
 import ApplicationForm from './components/ApplicationForm/ApplicationForm';
 import ConfirmDialog from './components/ConfirmDialog/ConfirmDialog';
 import Toast from './components/Toast/Toast';
+import AuthPage from './pages/AuthPage';
 
 function isTypingTarget(target) {
   if (!(target instanceof HTMLElement)) return false;
@@ -93,10 +95,35 @@ function AppContent() {
   );
 }
 
-export default function App() {
+function AppGate() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="auth-loading" role="status" aria-live="polite">
+        <div className="auth-loading__inner">
+          <div className="skeleton" style={{ width: 42, height: 42, borderRadius: 13 }} />
+          <span>Loading your workspace…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthPage />;
+  }
+
   return (
-    <ApplicationProvider>
+    <ApplicationProvider key={user.id}>
       <AppContent />
     </ApplicationProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppGate />
+    </AuthProvider>
   );
 }

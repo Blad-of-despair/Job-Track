@@ -1,4 +1,5 @@
 const express = require('express');
+const authMiddleware = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
@@ -10,6 +11,7 @@ const {
     deleteApplication
 } = require('../controllers/applicationController');
 
+router.use(authMiddleware);
 
 router.get('/', getApplications);
 
@@ -19,7 +21,7 @@ router.get('/:id', getApplicationById);
 
 router.patch('/:id', updateApplication);
 
-router.delete('/:id', deleteApplication)
+router.delete('/:id', deleteApplication);
 
 
 module.exports = router;

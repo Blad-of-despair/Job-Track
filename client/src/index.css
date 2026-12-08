@@ -243,7 +243,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .brand-mark { width: 35px; height: 35px; }
   .header__title { font-size: 1.22rem; }
   .header__tagline, .header__workspace, .header__shortcut { display: none; }
-  .header__actions { gap: 0; }
+  .header__actions { gap: 8px; }
   .header__add-btn { min-height: 42px; padding: 0 13px; font-size: .8rem; }
   .app__main { padding: 28px 0 42px; }
   .application-form { margin: 0; padding: 25px 20px; }

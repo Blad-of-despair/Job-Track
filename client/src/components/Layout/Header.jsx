@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
 import './Header.css';
 
 function BrandMark() {
@@ -15,6 +17,18 @@ function BrandMark() {
 }
 
 export default function Header({ onCreate, view = 'list', onNavigateToList }) {
+  const { user, signout } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signout();
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   return (
     <header className="header">
       <div className="header__inner">
@@ -27,13 +41,29 @@ export default function Header({ onCreate, view = 'list', onNavigateToList }) {
         </button>
 
         <div className="header__actions">
-          <span className="header__workspace"><span className="workspace-dot" /> Personal workspace</span>
+          {user && (
+            <div className="header__account">
+              <div className="header__user" title={`${user.name} (${user.email})`}>
+                <span className="header__user-name">{user.name}</span>
+                <span className="header__user-email">{user.email}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn--secondary header__signout-btn"
+                onClick={handleSignOut}
+                disabled={signingOut}
+              >
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            </div>
+          )}
+
           {view === 'list' ? (
             <button className="btn btn--primary header__add-btn" onClick={onCreate}>
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
               </svg>
-              <span>Add application</span>
+              <span>Add<span className="header__add-label-full"> application</span></span>
               <kbd className="header__shortcut">N</kbd>
             </button>
           ) : (

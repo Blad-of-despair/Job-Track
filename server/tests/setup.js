@@ -70,12 +70,35 @@ const mockMongoose = {
         lean: jest.fn().mockImplementation(async () => docStore.get(id) || null),
         exec: jest.fn().mockImplementation(async () => docStore.get(id) || null)
       })),
+      findOne: jest.fn().mockImplementation((filter) => ({
+        lean: jest.fn().mockImplementation(async () => {
+          return [...docStore.values()].find((doc) =>
+            Object.entries(filter || {}).every(([k, v]) => doc[k] === v)
+          ) || null;
+        }),
+        exec: jest.fn().mockImplementation(async () => {
+          return [...docStore.values()].find((doc) =>
+            Object.entries(filter || {}).every(([k, v]) => doc[k] === v)
+          ) || null;
+        })
+      })),
       findByIdAndUpdate: jest.fn().mockImplementation((id, updates) => ({
         lean: jest.fn().mockImplementation(async () => {
           const doc = docStore.get(id);
           if (!doc) return null;
           const merged = { ...doc, ...updates };
           docStore.set(id, merged);
+          return merged;
+        })
+      })),
+      findOneAndUpdate: jest.fn().mockImplementation((filter, updates) => ({
+        lean: jest.fn().mockImplementation(async () => {
+          const doc = [...docStore.values()].find((d) =>
+            Object.entries(filter || {}).every(([k, v]) => d[k] === v)
+          );
+          if (!doc) return null;
+          const merged = { ...doc, ...updates };
+          docStore.set(doc._id, merged);
           return merged;
         })
       })),
@@ -86,6 +109,14 @@ const mockMongoose = {
           return doc || null;
         })
       })),
+      findOneAndDelete: jest.fn().mockImplementation(async (filter) => {
+        const doc = [...docStore.values()].find((d) =>
+          Object.entries(filter || {}).every(([k, v]) => d[k] === v)
+        );
+        if (!doc) return null;
+        docStore.delete(doc._id);
+        return doc;
+      }),
       schema
     };
   }),

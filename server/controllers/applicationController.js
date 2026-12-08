@@ -33,8 +33,15 @@ const ALLOWED_SORT_FIELDS = ['company', 'jobTitle', 'status', 'dateApplied'];
 const ALLOWED_STATUSES = ['Applied', 'Interviewed', 'Offer', 'Rejected'];
 
 const getApplications = async (req, res, next) => {
-  const filter = {};
-  let search = req.query.search?.trim();
+  const filter = { userId: req.userId };
+  let search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  if (search) {
+    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.$or = [
+      { company: { $regex: escaped, $options: 'i' } },
+      { jobTitle: { $regex: escaped, $options: 'i' } },
+    ];
+  }
 
   // Safe sort fields - never trust user input directly
   const allowedSortFields = ['company', 'jobTitle', 'status', 'dateApplied'];
@@ -184,7 +191,7 @@ const getApplicationById = async (req, res, next) => {
       });
     }
 
-    const application = await Application.findById(id).lean();
+    const application = await Application.findOne({ _id: id, userId: req.userId }).lean();
 
     if (!application) {
       return next(new NotFoundError('Application not found'));
@@ -198,7 +205,7 @@ const getApplicationById = async (req, res, next) => {
 
 const createApplication = async (req, res, next) => {
   try {
-    const { company, jobTitle, status, dateApplied } = req.body;
+    const { company, jobTitle, status, dateApplied } = req.body || {};
 
     // Validate required fields
     if (!company || typeof company !== 'string' || !company.trim()) {
@@ -254,8 +261,9 @@ const createApplication = async (req, res, next) => {
       });
     }
 
-    // Create sanitized input object
+    // Create sanitized input object scoped to authenticated user
     const input = {
+      userId: req.userId,
       company: company.trim(),
       jobTitle: jobTitle.trim(),
       status,
@@ -284,34 +292,53 @@ const updateApplication = async (req, res, next) => {
       });
     }
 
-    // Check if application exists
-    const existing = await Application.findById(id);
+    // Check if application exists and belongs to the authenticated user
+    const existing = await Application.findOne({ _id: id, userId: req.userId }).lean();
     if (!existing) {
       return next(new NotFoundError('Application not found'));
     }
 
-    const updates = { ...req.body };
+    const body = req.body || {};
+    const updates = {};
 
-    // Sanitize dangerous fields
-    for (const key of DANGEROUS_FIELDS) {
-      delete updates[key];
+    if (body.company !== undefined) {
+      if (typeof body.company !== 'string' || !body.company.trim()) {
+        return res.status(400).json({
+          error: 'validation_failed',
+          message: 'Company name is required',
+          issues: [{ field: 'company', message: 'Company name is required' }]
+        });
+      }
+      updates.company = body.company.trim();
+    }
+
+    if (body.jobTitle !== undefined) {
+      if (typeof body.jobTitle !== 'string' || !body.jobTitle.trim()) {
+        return res.status(400).json({
+          error: 'validation_failed',
+          message: 'Job title is required',
+          issues: [{ field: 'jobTitle', message: 'Job title is required' }]
+        });
+      }
+      updates.jobTitle = body.jobTitle.trim();
     }
 
     // Validate status if provided
-    if (updates.status !== undefined) {
+    if (body.status !== undefined) {
       const allowedStatuses = ['Applied', 'Interviewed', 'Offer', 'Rejected'];
-      if (!allowedStatuses.includes(updates.status)) {
+      if (!allowedStatuses.includes(body.status)) {
         return res.status(400).json({
           error: 'validation_failed',
           message: 'Invalid status value',
           issues: [{ field: 'status', message: 'Status must be one of: Applied, Interviewed, Offer, Rejected' }]
         });
       }
+      updates.status = body.status;
     }
 
     // Validate dateApplied if provided
-    if (updates.dateApplied !== undefined) {
-      const appliedDate = new Date(updates.dateApplied);
+    if (body.dateApplied !== undefined) {
+      const appliedDate = new Date(body.dateApplied);
       if (Number.isNaN(appliedDate.getTime())) {
         return res.status(400).json({
           error: 'validation_failed',
@@ -329,12 +356,8 @@ const updateApplication = async (req, res, next) => {
       updates.dateApplied = appliedDate;
     }
 
-    // Remove non-updatable fields
-    delete updates._id;
-    delete updates.__v;
-
-    const application = await Application.findByIdAndUpdate(
-      id,
+    const application = await Application.findOneAndUpdate(
+      { _id: id, userId: req.userId },
       updates,
       {
         new: true,
@@ -342,6 +365,10 @@ const updateApplication = async (req, res, next) => {
         context: 'query'
       }
     ).lean();
+
+    if (!application) {
+      return next(new NotFoundError('Application not found'));
+    }
 
     res.json(application);
   } catch (error) {
@@ -360,7 +387,7 @@ const deleteApplication = async (req, res, next) => {
       });
     }
 
-    const application = await Application.findByIdAndDelete(id);
+    const application = await Application.findOneAndDelete({ _id: id, userId: req.userId });
 
     if (!application) {
       return next(new NotFoundError('Application not found'));

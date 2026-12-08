@@ -1,21 +1,26 @@
 const mongoose = require('mongoose');
 
 const applicationSchema = new mongoose.Schema({
+    userId: {
+      type: Number,
+      required: true,
+      index: true
+    },
     company: {
       type: String,
       required: true
     },
     jobTitle: {
-         type: String,
+      type: String,
       required: true
     },
     status: {
-         type: String,
+      type: String,
       required: true,
       enum: ['Applied', 'Interviewed', 'Offer', 'Rejected']
-},
+    },
     dateApplied: {
-         type: Date,
+      type: Date,
       required: true
     }
 });

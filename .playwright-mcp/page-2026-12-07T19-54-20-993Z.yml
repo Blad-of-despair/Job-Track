@@ -1,0 +1,105 @@
+- generic [ref=f1e63]:
+  - link "Skip to content" [ref=f1e64] [cursor=pointer]:
+    - /url: "#main-content"
+  - banner [ref=f1e65]:
+    - generic [ref=f1e66]:
+      - button "JobTrack home" [ref=f1e67] [cursor=pointer]:
+        - generic [ref=f1e72]:
+          - generic [ref=f1e73]: JobTrack
+          - generic [ref=f1e74]: Make the next move.
+      - generic [ref=f1e75]:
+        - generic [ref=f1e76]:
+          - generic "Playwright Security Test (pw-security-20261207-1953@example.com)" [ref=f1e77]:
+            - generic [ref=f1e78]: Playwright Security Test
+            - generic [ref=f1e79]: pw-security-20261207-1953@example.com
+          - button "Sign out" [ref=f1e80] [cursor=pointer]
+        - button "Add application N" [ref=f1e188] [cursor=pointer]:
+          - generic [ref=f1e189]: Add application
+          - generic [ref=f1e190]: "N"
+  - main [ref=f1e86]:
+    - generic [ref=f1e191]:
+      - complementary "Pipeline overview" [ref=f1e192]:
+        - generic [ref=f1e193]:
+          - generic [ref=f1e195]:
+            - paragraph [ref=f1e196]: Pipeline
+            - paragraph [ref=f1e197]: "1"
+            - paragraph [ref=f1e198]: applications tracked
+          - group "Filter applications by status" [ref=f1e204]:
+            - button "All applications 1" [pressed] [ref=f1e205] [cursor=pointer]:
+              - generic [ref=f1e206]: All applications
+              - generic [ref=f1e207]: "1"
+            - button "Applied 1" [ref=f1e208] [cursor=pointer]:
+              - generic [ref=f1e209]: Applied
+              - generic [ref=f1e211]: "1"
+            - button "Interviewing 0" [ref=f1e214] [cursor=pointer]:
+              - generic [ref=f1e215]: Interviewing
+              - generic [ref=f1e217]: "0"
+            - button "Offer 0" [ref=f1e220] [cursor=pointer]:
+              - generic [ref=f1e221]: Offer
+              - generic [ref=f1e223]: "0"
+            - button "Rejected 0" [ref=f1e226] [cursor=pointer]:
+              - generic [ref=f1e227]: Rejected
+              - generic [ref=f1e229]: "0"
+          - generic [ref=f1e232]:
+            - generic [ref=f1e233]:
+              - strong [ref=f1e234]: "1"
+              - text: in play
+            - generic [ref=f1e236]:
+              - strong [ref=f1e237]: "0"
+              - text: offers
+        - generic [ref=f1e238]:
+          - paragraph [ref=f1e239]: Good to know
+          - paragraph [ref=f1e240]: Keep the stage current, even when a role goes quiet. The totals stay honest and your next move is easier to spot.
+          - paragraph [ref=f1e241]:
+            - generic [ref=f1e242]: "N"
+            - text: new application
+            - generic [aria-hidden] [ref=f1e243]: ·
+            - generic [ref=f1e244]: /
+            - text: search
+      - region "Application tracker" [ref=f1e245]:
+        - generic [ref=f1e246]:
+          - generic [ref=f1e247]:
+            - paragraph [ref=f1e248]: Your search, in one place
+            - heading "Application tracker" [level=1] [ref=f1e249]
+          - generic [ref=f1e250]:
+            - generic [ref=f1e251]: "1"
+            - generic [ref=f1e252]: tracked
+        - generic [ref=f1e253]:
+          - generic [ref=f1e254]:
+            - generic [ref=f1e255]:
+              - searchbox "Search applications on this page" [ref=f1e256]
+              - generic [aria-hidden]: /
+            - generic [ref=f1e257]:
+              - generic [ref=f1e258]:
+                - generic [ref=f1e259]: Sort
+                - combobox "Sort applications" [ref=f1e260] [cursor=pointer]:
+                  - option "Newest first" [selected]
+                  - option "Oldest first"
+                  - option "Company A–Z"
+                  - option "Company Z–A"
+              - button "Dates" [ref=f1e261] [cursor=pointer]
+          - paragraph [ref=f1e265]: 1 record on this page
+        - generic [ref=f1e266]:
+          - heading "Recent applications" [level=2] [ref=f1e267]
+          - generic [ref=f1e268]: 1 shown
+        - article [ref=f1e270]:
+          - button "Edit Security QA Role application at <script>alert(1)</script> PW XSS Test" [ref=f1e271] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f1e272]: <
+            - generic [ref=f1e273]:
+              - generic [ref=f1e274]: <script>alert(1)</script> PW XSS Test
+              - generic [ref=f1e275]: Security QA Role
+          - generic "Dec 7, 2026" [ref=f1e276]: Yesterday
+          - generic [ref=f1e281]:
+            - generic [ref=f1e282]: Status for Security QA Role at <script>alert(1)</script> PW XSS Test
+            - combobox "Status for Security QA Role at <script>alert(1)</script> PW XSS Test" [ref=f1e283] [cursor=pointer]:
+              - option "Applied" [selected]
+              - option "Interviewing"
+              - option "Offer"
+              - option "Rejected"
+          - generic [ref=f1e284]:
+            - button "Edit application for <script>alert(1)</script> PW XSS Test" [ref=f1e285] [cursor=pointer]
+            - button "Delete application for <script>alert(1)</script> PW XSS Test" [ref=f1e288] [cursor=pointer]
+        - paragraph [ref=f1e291]: Showing 1–1 of 1
+  - alert [ref=f1e292]:
+    - generic [ref=f1e293]: Application added
+    - button "Dismiss notification" [ref=f1e294] [cursor=pointer]

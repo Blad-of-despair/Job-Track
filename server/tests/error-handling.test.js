@@ -7,6 +7,7 @@ const request = require('supertest');
 
 // Prevent index.js from starting the server during tests
 process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'test-jwt-secret-error-handling';
 
 // Create a complete mock for mongoose before any require statements.
 // The model carries an in-memory store so create → findById →
@@ -28,12 +29,25 @@ const createMongooseMock = () => ({
     static virtual(fn) { return this; }
   },
   model: jest.fn((name, schema) => {
-    const makeDoc = (data) => {
+      const matchesFilter = (doc, filter) => {
+        if (!filter || typeof filter !== 'object' || Array.isArray(filter)) return true;
+        return Object.entries(filter).every(([key, val]) => {
+          if (val && typeof val === 'object' && ('$gte' in val || '$lte' in val)) {
+            const docDate = new Date(doc[key]);
+            if (val.$gte && docDate < val.$gte) return false;
+            if (val.$lte && docDate > val.$lte) return false;
+            return true;
+          }
+          return doc[key] === val;
+        });
+      };
+
+      const makeDoc = (data) => {
       // Strip dangerous keys so spread can't leak prototype-level noise
       const { __proto__, constructor, prototype, ...safe } = data || {};
       idCounter += 1;
       const doc = {
-        _id: `mockid${String(idCounter).padStart(24, '0')}`,
+        _id: `${String(idCounter).padStart(24, '0')}`,
         __v: 0,
         ...safe
       };
@@ -50,13 +64,16 @@ const createMongooseMock = () => ({
         skip: jest.fn((n) => { skipCount = n; return chain; }),
         limit: jest.fn((n) => { limitCount = n; return chain; }),
         lean: jest.fn().mockReturnThis(),
-        exec: jest.fn().mockImplementation(async () => {
-          let docs = [...docStore.values()];
-          if (filter && typeof filter === 'object' && !Array.isArray(filter)) {
-            for (const [key, val] of Object.entries(filter)) {
-              docs = docs.filter((d) => d[key] === val);
-            }
+        then: (resolve, reject) => {
+          try {
+            const docs = [...docStore.values()].filter((d) => matchesFilter(d, filter));
+            resolve(docs.slice(skipCount, skipCount + limitCount));
+          } catch (err) {
+            reject(err);
           }
+        },
+        exec: jest.fn().mockImplementation(async () => {
+          const docs = [...docStore.values()].filter((d) => matchesFilter(d, filter));
           return docs.slice(skipCount, skipCount + limitCount);
         })
       };
@@ -67,18 +84,20 @@ const createMongooseMock = () => ({
       schema: schema,
       find,
       countDocuments: jest.fn().mockImplementation(async (filter) => {
-        let docs = [...docStore.values()];
-        if (filter && typeof filter === 'object' && !Array.isArray(filter)) {
-          for (const [key, val] of Object.entries(filter)) {
-            docs = docs.filter((d) => d[key] === val);
-          }
-        }
-        return docs.length;
+        return [...docStore.values()].filter((d) => matchesFilter(d, filter)).length;
       }),
       create: jest.fn().mockImplementation(async (data) => makeDoc(data)),
       findById: jest.fn().mockImplementation((id) => ({
         lean: jest.fn().mockImplementation(async () => docStore.get(id) || null),
         exec: jest.fn().mockImplementation(async () => docStore.get(id) || null)
+      })),
+      findOne: jest.fn().mockImplementation((filter) => ({
+        lean: jest.fn().mockImplementation(async () => {
+          return [...docStore.values()].find((d) => matchesFilter(d, filter)) || null;
+        }),
+        exec: jest.fn().mockImplementation(async () => {
+          return [...docStore.values()].find((d) => matchesFilter(d, filter)) || null;
+        })
       })),
       findByIdAndUpdate: jest.fn().mockImplementation((id, updates) => ({
         lean: jest.fn().mockImplementation(async () => {
@@ -89,13 +108,28 @@ const createMongooseMock = () => ({
           return merged;
         })
       })),
+      findOneAndUpdate: jest.fn().mockImplementation((filter, updates) => ({
+        lean: jest.fn().mockImplementation(async () => {
+          const doc = [...docStore.values()].find((d) => matchesFilter(d, filter));
+          if (!doc) return null;
+          const merged = { ...doc, ...updates };
+          docStore.set(doc._id, merged);
+          return merged;
+        })
+      })),
       findByIdAndDelete: jest.fn().mockImplementation((id) => ({
         lean: jest.fn().mockImplementation(async () => {
           const doc = docStore.get(id);
           docStore.delete(id);
           return doc || null;
         })
-      }))
+      })),
+      findOneAndDelete: jest.fn().mockImplementation(async (filter) => {
+        const doc = [...docStore.values()].find((d) => matchesFilter(d, filter));
+        if (!doc) return null;
+        docStore.delete(doc._id);
+        return doc;
+      })
     };
     return mockModel;
   }),
@@ -117,7 +151,29 @@ jest.mock('../config/db', () => ({
   })
 }));
 
+// Mock pg pool
+jest.mock('../config/pg', () => {
+  const pool = {
+    query: jest.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
+    initUsersTable: jest.fn().mockResolvedValue(undefined),
+  };
+  pool.pool = pool;
+  return pool;
+});
+
 const app = require('../index');
+const { signAuthToken, COOKIE_NAME } = require('../utils/jwt');
+
+const authCookie = `${COOKIE_NAME}=${signAuthToken(1)}`;
+const authedRequest = (targetApp) => {
+  const base = request(targetApp);
+  return {
+    get: (url) => base.get(url).set('Cookie', authCookie),
+    post: (url) => base.post(url).set('Cookie', authCookie),
+    patch: (url) => base.patch(url).set('Cookie', authCookie),
+    delete: (url) => base.delete(url).set('Cookie', authCookie),
+  };
+};
 
 describe('Error Handling Integration Tests', () => {
   const API_BASE = '/api/applications';
@@ -130,7 +186,7 @@ describe('Error Handling Integration Tests', () => {
   // mockClear() clears call records but preserves mockImplementation,
   // so the in-memory store stays usable across every test
   afterEach(() => {
-    jest.mockClear();
+    jest.clearAllMocks();
   });
 
   // ============================================
@@ -138,7 +194,7 @@ describe('Error Handling Integration Tests', () => {
   // ============================================
   describe('Invalid ObjectId Tests', () => {
     test('GET /api/applications/:id with malformed ObjectId', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}/invalid-object-id`)
         .expect(400);
 
@@ -150,7 +206,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET /api/applications/:id with null byte injection', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}/${encodeURIComponent('\u0000507f1f77bcf86cd799439011')}`)
         .expect(400);
 
@@ -158,7 +214,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET /api/applications/:id with non-hex characters', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}/zzzzzzzzzzzzzzzzzzzzzzzz`)
         .expect(400);
 
@@ -166,7 +222,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('PATCH /api/applications/:id with invalid ObjectId', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .patch(`${API_BASE}/invalidid123`)
         .send({ company: 'Test' })
         .expect(400);
@@ -175,7 +231,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('DELETE /api/applications/:id with invalid ObjectId', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .delete(`${API_BASE}/notvalidid`)
         .expect(400);
 
@@ -188,7 +244,7 @@ describe('Error Handling Integration Tests', () => {
   // ============================================
   describe('NoSQL Injection Tests', () => {
     test('POST with $gt operator in dateApplied', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test Corp',
@@ -202,7 +258,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with $where operator', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test',
@@ -220,7 +276,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with __proto__ pollution attempt', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test',
@@ -238,7 +294,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with constructor pollution attempt', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test',
@@ -249,15 +305,15 @@ describe('Error Handling Integration Tests', () => {
         })
         .expect(201);
 
-      // Same reasoning — `constructor` is not part of the response envelope
-      expect(res.body.data.constructor).toBeUndefined();
+      // Same reasoning — `constructor` is not an own property of the response envelope
+      expect(Object.prototype.hasOwnProperty.call(res.body.data, 'constructor')).toBe(false);
     });
 
     test('GET with $ne in status filter (bracket notation)', async () => {
       // Express 5's querystring parser yields the literal key `status[$ne]`,
       // so req.query.status stays undefined → filter passes through, no
       // operator injection reaches the DB
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?status[$ne]=Applied`)
         .expect(200);
 
@@ -270,7 +326,7 @@ describe('Error Handling Integration Tests', () => {
       // rejects it with 400
       // Simulated via the actual app: not directly possible with Express 5's
       // default parser, so we assert the 400 path via the invalid status test
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?status=InvalidStatus`)
         .expect(400);
 
@@ -278,7 +334,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with complex nested injection in date range', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?from[$regex]=.*&to=2024-12-31`)
         .expect(200);
 
@@ -293,7 +349,7 @@ describe('Error Handling Integration Tests', () => {
   // ============================================
   describe('Field Validation Tests', () => {
     test('POST with empty string for required field company', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: '',
@@ -310,7 +366,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with whitespace-only company', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: '   ',
@@ -324,7 +380,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with empty string for jobTitle', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test',
@@ -338,7 +394,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with invalid status value', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test',
@@ -352,7 +408,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with null status', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test',
@@ -366,7 +422,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with missing dateApplied', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test',
@@ -379,7 +435,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with invalid date format', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test',
@@ -393,7 +449,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with future dateApplied', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Test',
@@ -413,7 +469,7 @@ describe('Error Handling Integration Tests', () => {
   // ============================================
   describe('Pagination & Query Validation Tests', () => {
     test('GET with invalid page number', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?page=0`)
         .expect(400);
 
@@ -421,7 +477,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with negative page number', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?page=-1`)
         .expect(400);
 
@@ -429,7 +485,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with non-integer page', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?page=1.5`)
         .expect(400);
 
@@ -437,7 +493,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with invalid limit', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?limit=0`)
         .expect(400);
 
@@ -445,7 +501,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with limit over 100', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?limit=150`)
         .expect(400);
 
@@ -453,7 +509,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with invalid sort field', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?sort=invalidField`)
         .expect(200);
 
@@ -462,7 +518,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with invalid status filter', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?status=InvalidStatus`)
         .expect(400);
 
@@ -470,7 +526,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with invalid date format in "from" filter', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?from=not-a-date`)
         .expect(400);
 
@@ -478,7 +534,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with invalid date format in "to" filter', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?to=invalid-date`)
         .expect(400);
 
@@ -486,7 +542,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with future "from" date', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?from=2099-01-01`)
         .expect(400);
 
@@ -494,7 +550,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET with future "to" date', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?to=2099-01-01`)
         .expect(400);
 
@@ -507,7 +563,7 @@ describe('Error Handling Integration Tests', () => {
   // ============================================
   describe('Malformed JSON Tests', () => {
     test('POST with malformed JSON body', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .set('Content-Type', 'application/json')
         .send('{ invalid json }')
@@ -519,7 +575,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('POST with no Content-Type header and invalid data', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send('not json')
         .expect(400);
@@ -534,7 +590,7 @@ describe('Error Handling Integration Tests', () => {
     const missingId = 'ffffffffffffffffffffffff';
 
     test('GET non-existent application', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}/${missingId}`)
         .expect(404);
 
@@ -542,7 +598,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('PATCH non-existent application', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .patch(`${API_BASE}/${missingId}`)
         .send({ company: 'Updated' })
         .expect(404);
@@ -551,7 +607,7 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('DELETE non-existent application', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .delete(`${API_BASE}/${missingId}`)
         .expect(404);
 
@@ -566,7 +622,7 @@ describe('Error Handling Integration Tests', () => {
     let applicationId;
 
     test('POST creates valid application', async () => {
-      const res = await request(app)
+      const res = await authedRequest(app)
         .post(API_BASE)
         .send({
           company: 'Acme Corp',
@@ -583,16 +639,36 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('GET retrieves created application', async () => {
-      const res = await request(app)
-        .get(`${API_BASE}/${applicationId}`)
+      const created = await authedRequest(app)
+        .post(API_BASE)
+        .send({
+          company: 'Acme Corp',
+          jobTitle: 'Frontend Engineer',
+          status: 'Applied',
+          dateApplied: '2024-01-15'
+        })
+        .expect(201);
+
+      const res = await authedRequest(app)
+        .get(`${API_BASE}/${created.body.data._id}`)
         .expect(200);
 
       expect(res.body.company).toBe('Acme Corp');
     });
 
     test('PATCH updates application', async () => {
-      const res = await request(app)
-        .patch(`${API_BASE}/${applicationId}`)
+      const created = await authedRequest(app)
+        .post(API_BASE)
+        .send({
+          company: 'Acme Corp',
+          jobTitle: 'Frontend Engineer',
+          status: 'Applied',
+          dateApplied: '2024-01-15'
+        })
+        .expect(201);
+
+      const res = await authedRequest(app)
+        .patch(`${API_BASE}/${created.body.data._id}`)
         .send({ status: 'Interviewed' })
         .expect(200);
 
@@ -600,13 +676,25 @@ describe('Error Handling Integration Tests', () => {
     });
 
     test('DELETE removes application', async () => {
-      await request(app)
-        .delete(`${API_BASE}/${applicationId}`)
+      const created = await authedRequest(app)
+        .post(API_BASE)
+        .send({
+          company: 'Acme Corp',
+          jobTitle: 'Frontend Engineer',
+          status: 'Applied',
+          dateApplied: '2024-01-15'
+        })
+        .expect(201);
+
+      const id = created.body.data._id;
+
+      await authedRequest(app)
+        .delete(`${API_BASE}/${id}`)
         .expect(200);
 
       // Verify deletion
-      await request(app)
-        .get(`${API_BASE}/${applicationId}`)
+      await authedRequest(app)
+        .get(`${API_BASE}/${id}`)
         .expect(404);
     });
 
@@ -616,14 +704,14 @@ describe('Error Handling Integration Tests', () => {
       docStore.clear();
       idCounter = 0;
 
-      await request(app).post(API_BASE).send({
+      await authedRequest(app).post(API_BASE).send({
         company: 'Tech Co',
         jobTitle: 'Dev',
         status: 'Applied',
         dateApplied: '2024-02-01'
       });
 
-      const res = await request(app)
+      const res = await authedRequest(app)
         .get(`${API_BASE}?status=Applied`)
         .expect(200);
 
